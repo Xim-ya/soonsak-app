@@ -102,8 +102,8 @@ export const adminContentApi = {
    */
   remapVideoContent: async (
     videoId: string,
-    oldContentId: number,
-    oldContentType: ContentType,
+    oldContentId: number | null,
+    oldContentType: ContentType | null,
     newContentId: number,
     newContentType: ContentType,
   ): Promise<{ oldContentDeleted: boolean; newContentCreated: boolean }> => {
@@ -201,18 +201,21 @@ export const adminContentApi = {
     }
 
     // 3. 기존 콘텐츠에 매핑된 비디오 수 확인
-    const { count: videoCount, error: countError } = await supabaseClient
-      .from(CONTENT_DATABASE.TABLES.VIDEOS)
-      .select('*', { count: 'exact', head: true })
-      .eq('content_id', oldContentId)
-      .eq('content_type', oldContentType);
+    let isOnlyVideo = false;
+    if (oldContentId != null && oldContentType != null) {
+      const { count: videoCount, error: countError } = await supabaseClient
+        .from(CONTENT_DATABASE.TABLES.VIDEOS)
+        .select('*', { count: 'exact', head: true })
+        .eq('content_id', oldContentId)
+        .eq('content_type', oldContentType);
 
-    if (countError) {
-      ContentLogger.error('비디오 수 조회 실패:', countError);
-      throw new Error(`Failed to count videos: ${countError.message}`);
+      if (countError) {
+        ContentLogger.error('비디오 수 조회 실패:', countError);
+        throw new Error(`Failed to count videos: ${countError.message}`);
+      }
+
+      isOnlyVideo = videoCount === 1;
     }
-
-    const isOnlyVideo = videoCount === 1;
 
     // 4. 비디오를 새 콘텐츠로 재매핑 + status를 confirmed로 변경
     const { error: updateError } = await supabaseClient
@@ -220,9 +223,12 @@ export const adminContentApi = {
       .update({
         content_id: newContentId,
         content_type: newContentType,
+        mapping_review_reason: null,
         status: 'confirmed',
       })
-      .eq('id', videoId);
+      .eq('id', videoId)
+      .select('id')
+      .single();
 
     if (updateError) {
       ContentLogger.error('비디오 재매핑 실패:', updateError);
@@ -230,7 +236,7 @@ export const adminContentApi = {
     }
 
     // 5. 기존 콘텐츠에 이 비디오만 있었다면 기존 콘텐츠 삭제
-    if (isOnlyVideo) {
+    if (isOnlyVideo && oldContentId != null && oldContentType != null) {
       const { error: deleteError } = await supabaseClient
         .from(CONTENT_DATABASE.TABLES.CONTENTS)
         .delete()
@@ -390,8 +396,8 @@ export interface ContentVideoItem {
 export interface VideoManagementItem {
   id: string;
   title: string;
-  contentId: number;
-  contentType: ContentType;
+  contentId: number | null;
+  contentType: ContentType | null;
   contentTitle: string;
   contentPosterPath: string | null;
   channelName: string | null;
@@ -441,11 +447,13 @@ export const adminVideoApi = {
         content_type,
         uploaded_at,
         status,
+        mapping_review_reason,
         channels (name),
-        contents!inner (title, poster_path)
+        contents (title, poster_path)
       `,
       )
       .order('uploaded_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(limit + 1); // 다음 페이지 존재 여부 확인용으로 1개 더 요청
 
     // 상태 필터
@@ -455,7 +463,12 @@ export const adminVideoApi = {
 
     // 커서 기반 페이지네이션
     if (cursor) {
-      query = query.lt('uploaded_at', cursor);
+      const [date, id] = cursor.split('|');
+      if (date && id && /^[A-Za-z0-9_-]+$/.test(id) && /^[0-9T:.+Z-]+$/.test(date)) {
+        query = query.or(`uploaded_at.lt.${date},and(uploaded_at.eq.${date},id.lt.${id})`);
+      } else {
+        query = query.lt('uploaded_at', cursor);
+      }
     }
 
     const { data, error } = await query;
@@ -477,7 +490,7 @@ export const adminVideoApi = {
           title: video.title,
           contentId: video.content_id,
           contentType: video.content_type as ContentType,
-          contentTitle: content?.title ?? '',
+          contentTitle: video.mapping_review_reason ?? content?.title ?? '작품 미지정',
           contentPosterPath: content?.poster_path ?? null,
           channelName: channel?.name ?? null,
           uploadedAt: video.uploaded_at,
@@ -485,7 +498,7 @@ export const adminVideoApi = {
         };
       }),
       hasMore,
-      nextCursor: hasMore && videos.length > 0 ? videos[videos.length - 1]!.uploaded_at : null,
+      nextCursor: hasMore && videos.length > 0 ? `${videos[videos.length - 1]!.uploaded_at}|${videos[videos.length - 1]!.id}` : null,
     };
   },
 

@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 /**
  * AdminContentSearchScreen - 어드민 콘텐츠 검색/교체 페이지
  *
@@ -184,6 +185,8 @@ export default function AdminContentSearchScreen() {
 
         // 캐시 무효화
         await Promise.all([
+          queryClient.invalidateQueries({queryKey: ['adminVideos']}),
+          queryClient.invalidateQueries({queryKey: ['adminVideoStatusCounts']}),
           queryClient.invalidateQueries({
             queryKey: ['videos', currentContentId, currentContentType],
           }),
@@ -269,7 +272,10 @@ export default function AdminContentSearchScreen() {
 
       {/* 현재 콘텐츠 정보 */}
       <VideoInfoContainer>
-        <VideoInfoLabel>현재 콘텐츠</VideoInfoLabel>
+        <VideoInfoLabel>{currentContentId == null ? '검토 대기' : '현재 콘텐츠'}</VideoInfoLabel>
+        {currentContentId == null && <VideoInfoTitle accessibilityRole="link" onPress={() =>
+          Linking.openURL('https://www.youtube.com/watch?v=' + encodeURIComponent(videoId))
+        }>{videoTitle} · 원본 영상 보기</VideoInfoTitle>}
         <VideoInfoTitle numberOfLines={1}>
           {currentContentTitle}
           {currentContentReleaseYear && ` (${currentContentReleaseYear})`}

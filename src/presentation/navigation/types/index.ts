@@ -114,8 +114,8 @@ export type RootStackParamList = {
   [routePages.adminContentSearch]: {
     videoId: string; // 교체할 비디오 ID
     videoTitle: string; // 비디오 제목 (UI 표시용)
-    currentContentId: number; // 현재 매핑된 콘텐츠 ID
-    currentContentType: ContentType; // 현재 매핑된 콘텐츠 타입
+    currentContentId: number | null; // 현재 매핑된 콘텐츠 ID
+    currentContentType: ContentType | null; // 현재 매핑된 콘텐츠 타입
     currentContentTitle: string; // 현재 콘텐츠 제목
     currentContentReleaseYear: string | null; // 현재 콘텐츠 개봉/방영 연도
   }; // 어드민 콘텐츠 검색 - 비디오를 다른 콘텐츠로 교체할 때 사용

@@ -85,7 +85,7 @@ export const contentExploreApi = {
     let channelContentIds: number[] | null = null;
     if (filter.channelIds.length > 0) {
       const { data: videoRows, error: videoError } = await supabaseClient
-        .from('videos')
+        .from('catalog_videos')
         .select('content_id')
         .in('channel_id', filter.channelIds);
 
@@ -170,7 +170,7 @@ export const contentExploreApi = {
     let channelContentIds: number[] | null = null;
     if (filter.channelIds.length > 0) {
       const { data: videoRows, error: videoError } = await supabaseClient
-        .from('videos')
+        .from('catalog_videos')
         .select('content_id')
         .in('channel_id', filter.channelIds);
 
@@ -195,7 +195,7 @@ export const contentExploreApi = {
     let endingContentIds: number[] | null = null;
     if (filter.includeEnding) {
       const { data: endingRows, error: endingError } = await supabaseClient
-        .from('videos')
+        .from('catalog_videos')
         .select('content_id')
         .eq('includes_ending', true);
 

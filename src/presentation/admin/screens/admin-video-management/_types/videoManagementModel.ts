@@ -14,8 +14,8 @@ import type { ContentStatus } from '@/features/content/types';
 export interface VideoManagementModel {
   readonly id: string;
   readonly title: string;
-  readonly contentId: number;
-  readonly contentType: ContentType;
+  readonly contentId: number | null;
+  readonly contentType: ContentType | null;
   readonly contentTitle: string;
   readonly contentPosterPath: string | null;
   readonly channelName: string | null;

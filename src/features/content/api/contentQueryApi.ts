@@ -52,7 +52,7 @@ export const contentQueryApi = {
    */
   getVideosByContent: async (contentId: number, contentType: ContentType): Promise<VideoDto[]> => {
     const { data, error } = await supabaseClient
-      .from('videos')
+      .from('catalog_videos')
       .select('*')
       .eq('content_id', contentId)
       .eq('content_type', contentType)

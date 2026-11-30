@@ -54,6 +54,12 @@ export default function AdminVideoManagementScreen() {
   // 비디오 아이템 탭 → ContentDetailPage로 이동
   const handleVideoPress = useCallback(
     (video: VideoManagementModel) => {
+      if (video.status === 'needs_review' || video.contentId == null || video.contentType == null) {
+        navigation.navigate(routePages.adminContentSearch, { videoId: video.id, videoTitle: video.title,
+          currentContentId: null, currentContentType: null, currentContentTitle: video.contentTitle,
+          currentContentReleaseYear: null });
+        return;
+      }
       navigation.navigate(routePages.contentDetail, {
         id: video.contentId,
         type: video.contentType,
