@@ -19,8 +19,8 @@
  * @see https://github.com/PedroBern/react-native-collapsible-tab-view/issues/354
  */
 
-import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
-import { ActivityIndicator, ListRenderItem, Platform, useWindowDimensions } from 'react-native';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
+import { ActivityIndicator, Pressable, ListRenderItem, Platform, useWindowDimensions } from 'react-native';
 import styled from '@emotion/native';
 import { Tabs, useFocusedTab } from 'react-native-collapsible-tab-view';
 import colors from '@/presentation/styles/colors';
@@ -142,14 +142,6 @@ const ExploreTabContent = React.memo(function ExploreTabContent({
   // Lazy 로딩: 탭이 포커스되기 전까지 데이터 로딩 지연
   const focusedTab = useFocusedTab();
   const [hasBeenFocused, setHasBeenFocused] = useState(focusedTab === tabName);
-  const isMounted = useRef(true);
-
-  useEffect(() => {
-    return () => {
-      isMounted.current = false;
-    };
-  }, []);
-
   // 탭이 포커스되면 데이터 로딩 활성화 (한 번 활성화되면 유지)
   useEffect(() => {
     if (focusedTab !== tabName || hasBeenFocused) {
@@ -158,16 +150,14 @@ const ExploreTabContent = React.memo(function ExploreTabContent({
 
     // 약간의 지연을 두어 탭 전환 애니메이션 완료 후 로딩 시작
     const timer = setTimeout(() => {
-      if (isMounted.current) {
-        setHasBeenFocused(true);
-      }
+      setHasBeenFocused(true);
     }, 50);
 
     return () => clearTimeout(timer);
   }, [focusedTab, tabName, hasBeenFocused]);
 
   // hasBeenFocused가 false면 데이터 로딩을 건너뜀
-  const { contents, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } =
+  const { contents, isLoading, error, refetch, isFetchingNextPage, hasNextPage, fetchNextPage } =
     useExploreContents(sortType, filter, { enabled: hasBeenFocused, exploreSeed });
 
   // 반응형 화면 너비 (화면 크기 변경 시 자동 업데이트)
@@ -265,8 +255,18 @@ const ExploreTabContent = React.memo(function ExploreTabContent({
       );
     }
 
+    if (error) {
+      return (
+        <EmptyContainer>
+          <EmptyText>콘텐츠 목록을 불러오지 못했어요</EmptyText>
+          <Pressable accessibilityRole="button" onPress={refetch} hitSlop={8}>
+            <EmptySubText>다시 시도</EmptySubText>
+          </Pressable>
+        </EmptyContainer>
+      );
+    }
     return <EmptyState />;
-  }, [hasBeenFocused, isLoading, columnCount, cardWidth, cardHeight]);
+  }, [hasBeenFocused, isLoading, error, refetch, columnCount, cardWidth, cardHeight]);
 
   return (
     <Tabs.FlatList<GridItem>
