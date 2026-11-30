@@ -2,7 +2,8 @@
  * AdminUserManagementScreen - 어드민 유저 관리 페이지
  *
  * 유저 통계 + 필터 탭 + 검색 + 정렬 + 무한스크롤 목록
- * 아이템 탭 시 AdminUserDetailPage로 이동
+ * 회원/비회원 모두 지원
+ * 아이템 탭 시 AdminUserDetailPage로 이동 (회원만)
  */
 
 import { useCallback } from 'react';
@@ -20,11 +21,13 @@ import type { RootStackParamList } from '@/presentation/navigation/types';
 import type { UserManagementModel } from './_types';
 import {
   UserStatisticsCards,
+  UserFilterTabs,
   UserSearchBar,
   UserSortSelector,
   UserManagementItem,
+  NonMemberDeviceItem,
 } from './_components';
-import { useUserManagement } from './_hooks/useUserManagement';
+import { useUserManagement, type UnifiedListItem } from './_hooks/useUserManagement';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -49,8 +52,11 @@ export default function AdminUserManagementScreen() {
   const insets = useSafeAreaInsets();
 
   const {
-    users,
+    items,
+    counts,
     statistics,
+    selectedRole,
+    onSelectRole,
     searchQuery,
     searchField,
     onSearchChange,
@@ -69,13 +75,14 @@ export default function AdminUserManagementScreen() {
     fetchNextPage,
     refetch,
     isRefreshing,
+    isNonMemberSelected,
   } = useUserManagement();
 
   const handleGoBack = useCallback(() => {
     navigation.goBack();
   }, [navigation]);
 
-  // 유저 아이템 탭 → AdminUserDetailPage로 이동
+  // 유저 아이템 탭 → AdminUserDetailPage로 이동 (회원만)
   const handleUserPress = useCallback(
     (user: UserManagementModel) => {
       navigation.navigate(routePages.adminUserDetail, {
@@ -94,13 +101,19 @@ export default function AdminUserManagementScreen() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const renderItem = useCallback(
-    ({ item }: { item: UserManagementModel }) => (
-      <UserManagementItem user={item} onPress={handleUserPress} />
-    ),
+    ({ item }: { item: UnifiedListItem }) => {
+      if (item.type === 'non_member') {
+        return <NonMemberDeviceItem device={item.data} />;
+      }
+      return <UserManagementItem user={item.data} onPress={handleUserPress} />;
+    },
     [handleUserPress],
   );
 
-  const keyExtractor = useCallback((item: UserManagementModel) => item.id, []);
+  const keyExtractor = useCallback(
+    (item: UnifiedListItem) => `${item.type}-${item.data.id}`,
+    [],
+  );
 
   // FlatList 최적화: 아이템 레이아웃 (고정 높이)
   const getItemLayout = useCallback(
@@ -124,25 +137,36 @@ export default function AdminUserManagementScreen() {
           onTodaySignupPress={onTodaySignupPress}
         />
 
-        {/* 검색바 */}
-        <UserSearchBar
-          searchQuery={searchQuery}
-          searchField={searchField}
-          onSearchChange={onSearchChange}
-          onSearchFieldChange={onSearchFieldChange}
-          onSearch={onSearch}
+        {/* 역할 필터 탭 */}
+        <UserFilterTabs
+          counts={counts}
+          selectedRole={selectedRole}
+          onSelectRole={onSelectRole}
         />
 
-        {/* 정렬 선택 + 필터 칩 */}
+        {/* 검색바 (비회원 탭에서는 숨김) */}
+        {!isNonMemberSelected && (
+          <UserSearchBar
+            searchQuery={searchQuery}
+            searchField={searchField}
+            onSearchChange={onSearchChange}
+            onSearchFieldChange={onSearchFieldChange}
+            onSearch={onSearch}
+          />
+        )}
+
+        {/* 정렬 선택 + 필터 칩 (비회원 탭에서는 필터 칩 숨김) */}
         <SortAndFilterContainer>
           <UserSortSelector sortBy={sortBy} onSortChange={onSortChange} />
-          <FilterChip
-            onPress={onReviewFunnelNotSentPress}
-            activeOpacity={0.7}
-            isActive={showReviewFunnelNotSent}
-          >
-            <FilterChipText isActive={showReviewFunnelNotSent}>리뷰 유도 미발송</FilterChipText>
-          </FilterChip>
+          {!isNonMemberSelected && (
+            <FilterChip
+              onPress={onReviewFunnelNotSentPress}
+              activeOpacity={0.7}
+              isActive={showReviewFunnelNotSent}
+            >
+              <FilterChipText isActive={showReviewFunnelNotSent}>리뷰 유도 미발송</FilterChipText>
+            </FilterChip>
+          )}
         </SortAndFilterContainer>
       </>
     ),
@@ -151,6 +175,10 @@ export default function AdminUserManagementScreen() {
       isStatisticsLoading,
       showTodaySignupsOnly,
       onTodaySignupPress,
+      counts,
+      selectedRole,
+      onSelectRole,
+      isNonMemberSelected,
       searchQuery,
       searchField,
       onSearchChange,
@@ -174,18 +202,22 @@ export default function AdminUserManagementScreen() {
 
   const renderEmpty = useCallback(() => {
     if (isLoading) return null;
+
     let emptyMessage = '유저가 없어요';
-    if (showTodaySignupsOnly) {
+    if (isNonMemberSelected) {
+      emptyMessage = '비회원 디바이스가 없어요';
+    } else if (showTodaySignupsOnly) {
       emptyMessage = '오늘 가입한 유저가 없어요';
     } else if (showReviewFunnelNotSent) {
       emptyMessage = '리뷰 유도 미발송 유저가 없어요';
     }
+
     return (
       <EmptyContainer>
         <EmptyText>{emptyMessage}</EmptyText>
       </EmptyContainer>
     );
-  }, [isLoading, showTodaySignupsOnly, showReviewFunnelNotSent]);
+  }, [isLoading, isNonMemberSelected, showTodaySignupsOnly, showReviewFunnelNotSent]);
 
   return (
     <BasePage useSafeArea={false}>
@@ -205,12 +237,13 @@ export default function AdminUserManagementScreen() {
         </LoadingContainer>
       ) : (
         <FlatList
-          data={users}
+          data={items}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
-          getItemLayout={getItemLayout}
+          // getItemLayout은 회원만 표시할 때만 사용 (비회원/전체 탭에서는 높이가 다를 수 있음)
+          {...(!isNonMemberSelected && selectedRole !== 'all' && { getItemLayout })}
           ListHeaderComponent={renderHeader}
-          contentContainerStyle={getContentContainerStyle(insets.bottom)}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
           onEndReached={handleEndReached}
           onEndReachedThreshold={0.3}
           ListFooterComponent={renderFooter}
@@ -223,7 +256,7 @@ export default function AdminUserManagementScreen() {
             />
           }
           ItemSeparatorComponent={Separator}
-          removeClippedSubviews={true}
+          removeClippedSubviews={!isNonMemberSelected && selectedRole !== 'all'}
           maxToRenderPerBatch={10}
           windowSize={10}
           initialNumToRender={15}

@@ -60,12 +60,29 @@ export const UserStatisticsCards = memo(function UserStatisticsCards({
         </DauBreakdown>
       </DauCard>
 
-      {/* 하단 미니 카드들 */}
+      {/* 총 유저 - 회원/비회원 구분 카드 */}
+      <DauCard>
+        <DauHeader>
+          <DauLabel>총 유저</DauLabel>
+          <DauValue>{formatCompactNumber(statistics.totalUsers)}</DauValue>
+        </DauHeader>
+        <DauBreakdown>
+          <BreakdownItem>
+            <BreakdownDot color={colors.primary} />
+            <BreakdownLabel>회원</BreakdownLabel>
+            <BreakdownValue>{formatCompactNumber(statistics.memberCount)}</BreakdownValue>
+          </BreakdownItem>
+          <BreakdownDivider />
+          <BreakdownItem>
+            <BreakdownDot color={colors.gray03} />
+            <BreakdownLabel>비회원</BreakdownLabel>
+            <BreakdownValue>{formatCompactNumber(statistics.nonMemberCount)}</BreakdownValue>
+          </BreakdownItem>
+        </DauBreakdown>
+      </DauCard>
+
+      {/* 하단 미니 카드 - 오늘 가입 */}
       <MiniCardsRow>
-        <MiniCard>
-          <MiniCardValue>{formatCompactNumber(statistics.totalUsers)}</MiniCardValue>
-          <MiniCardLabel>총 가입자</MiniCardLabel>
-        </MiniCard>
         <MiniCardPressable
           onPress={onTodaySignupPress}
           activeOpacity={0.7}

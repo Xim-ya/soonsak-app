@@ -23,9 +23,9 @@ export const UserRoleLabel: Record<UserRole, string> = {
 } as const;
 
 /**
- * 유저 역할 필터 타입 (전체 포함)
+ * 유저 역할 필터 타입 (전체, 비회원 포함)
  */
-export type UserRoleFilter = UserRole | 'all';
+export type UserRoleFilter = UserRole | 'all' | 'non_member';
 
 /**
  * 유저 역할 필터 라벨
@@ -35,6 +35,7 @@ export const UserRoleFilterLabel: Record<UserRoleFilter, string> = {
   user: '일반',
   admin: '관리자',
   banned: '차단',
+  non_member: '비회원',
 } as const;
 
 /**

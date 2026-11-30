@@ -2,6 +2,7 @@
  * useUserManagement - 유저 관리 훅
  *
  * 무한스크롤 + 필터 + 검색 + 정렬 로직을 관리합니다.
+ * 회원(profiles)과 비회원(devices) 모두 지원합니다.
  */
 
 import { useState, useCallback, useMemo } from 'react';
@@ -15,7 +16,7 @@ import {
   type UserSortBy,
   type UserSearchField,
 } from '@/features/admin';
-import { UserManagementModel } from '../_types';
+import { UserManagementModel, NonMemberDeviceModel } from '../_types';
 
 // ============================================================================
 // Constants
@@ -40,6 +41,7 @@ const QUERY_KEYS = {
       params.signupDateFrom,
       params.reviewFunnelNotSent,
     ] as const,
+  nonMemberDevices: (sortBy: NonMemberSortBy) => ['adminNonMemberDevices', sortBy] as const,
 } as const;
 
 /**
@@ -56,10 +58,13 @@ const DEFAULT_COUNTS: UserRoleCounts = {
   user: 0,
   admin: 0,
   banned: 0,
+  nonMember: 0,
 };
 
 const DEFAULT_STATISTICS: UserStatistics = {
   totalUsers: 0,
+  memberCount: 0,
+  nonMemberCount: 0,
   totalDau: 0,
   memberDau: 0,
   nonMemberDau: 0,
@@ -70,8 +75,14 @@ const DEFAULT_STATISTICS: UserStatistics = {
 // Types
 // ============================================================================
 
+/** 비회원 정렬 기준 */
+type NonMemberSortBy = 'createdAt' | 'updatedAt' | 'entryCount';
+
+/** 회원 목록 쿼리 파라미터 (비회원 제외) */
+type MemberRoleFilter = Exclude<UserRoleFilter, 'non_member'>;
+
 interface UserListQueryParams {
-  role: UserRoleFilter;
+  role: MemberRoleFilter;
   searchQuery: string | null;
   searchField: UserSearchField;
   sortBy: UserSortBy;
@@ -79,9 +90,14 @@ interface UserListQueryParams {
   reviewFunnelNotSent: boolean;
 }
 
+/** 통합 리스트 아이템 타입 (회원 또는 비회원) */
+export type UnifiedListItem =
+  | { type: 'member'; data: UserManagementModel }
+  | { type: 'non_member'; data: NonMemberDeviceModel };
+
 interface UseUserManagementReturn {
-  /** 유저 목록 */
-  readonly users: UserManagementModel[];
+  /** 통합 리스트 (회원 + 비회원) */
+  readonly items: UnifiedListItem[];
   /** 역할별 카운트 */
   readonly counts: UserRoleCounts;
   /** 대시보드 통계 */
@@ -126,6 +142,8 @@ interface UseUserManagementReturn {
   readonly refetch: () => void;
   /** 새로고침 중 여부 */
   readonly isRefreshing: boolean;
+  /** 비회원 탭 선택 여부 */
+  readonly isNonMemberSelected: boolean;
 }
 
 // ============================================================================
@@ -145,10 +163,26 @@ export function useUserManagement(): UseUserManagementReturn {
   const [showReviewFunnelNotSent, setShowReviewFunnelNotSent] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // 현재 쿼리 파라미터
-  const queryParams: UserListQueryParams = useMemo(
+  // 탭 선택 상태
+  const isNonMemberSelected = selectedRole === 'non_member';
+  const isAllSelected = selectedRole === 'all';
+  // "전체" 또는 "비회원" 탭일 때 비회원 데이터 필요
+  const needsNonMemberData = isAllSelected || isNonMemberSelected;
+
+  // 비회원용 정렬 기준 매핑
+  const nonMemberSortBy: NonMemberSortBy = useMemo(() => {
+    if (sortBy === 'lastLoginAt') return 'updatedAt';
+    if (sortBy === 'createdAt') return 'createdAt';
+    return 'entryCount';
+  }, [sortBy]);
+
+  // 회원용 쿼리 파라미터 (비회원 선택 시 'all'로 대체)
+  const memberRole: MemberRoleFilter =
+    selectedRole === 'non_member' ? 'all' : selectedRole;
+
+  const memberQueryParams: UserListQueryParams = useMemo(
     () => ({
-      role: selectedRole,
+      role: memberRole,
       searchQuery: appliedSearchQuery,
       searchField,
       sortBy: showTodaySignupsOnly ? 'createdAt' : sortBy,
@@ -156,7 +190,7 @@ export function useUserManagement(): UseUserManagementReturn {
       reviewFunnelNotSent: showReviewFunnelNotSent,
     }),
     [
-      selectedRole,
+      memberRole,
       appliedSearchQuery,
       searchField,
       sortBy,
@@ -179,37 +213,132 @@ export function useUserManagement(): UseUserManagementReturn {
     staleTime: 30 * 1000, // 30초
   });
 
-  // 유저 목록 무한스크롤 조회
+  // 회원 목록 무한스크롤 조회 (비회원 탭 제외하고 활성화)
   const {
-    data,
-    isLoading,
-    isFetchingNextPage,
-    hasNextPage = false,
-    fetchNextPage: fetchNextPageQuery,
-    refetch: refetchUsers,
+    data: memberData,
+    isLoading: isMemberLoading,
+    isFetchingNextPage: isMemberFetchingNextPage,
+    hasNextPage: memberHasNextPage = false,
+    fetchNextPage: fetchMemberNextPage,
+    refetch: refetchMembers,
   } = useInfiniteQuery({
-    queryKey: QUERY_KEYS.users(queryParams),
+    queryKey: QUERY_KEYS.users(memberQueryParams),
     queryFn: ({ pageParam }) =>
       adminUserApi.getUsers({
-        role: queryParams.role,
-        searchQuery: queryParams.searchQuery,
-        searchField: queryParams.searchField,
-        sortBy: queryParams.sortBy,
-        signupDateFrom: queryParams.signupDateFrom,
-        reviewFunnelNotSent: queryParams.reviewFunnelNotSent,
+        role: memberQueryParams.role,
+        searchQuery: memberQueryParams.searchQuery,
+        searchField: memberQueryParams.searchField,
+        sortBy: memberQueryParams.sortBy,
+        signupDateFrom: memberQueryParams.signupDateFrom,
+        reviewFunnelNotSent: memberQueryParams.reviewFunnelNotSent,
         cursor: pageParam,
         limit: PAGE_SIZE,
       }),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
-    staleTime: 30 * 1000, // 30초
+    staleTime: 30 * 1000,
+    enabled: !isNonMemberSelected, // 비회원 탭 제외
   });
 
-  // 전체 유저 목록 평탄화 및 DTO -> Model 변환
-  const users = useMemo(
-    () => data?.pages.flatMap((page) => UserManagementModel.fromDtos(page.users)) ?? [],
-    [data],
-  );
+  // 비회원 디바이스 목록 무한스크롤 조회 ("전체" 또는 "비회원" 탭일 때 활성화)
+  const {
+    data: nonMemberData,
+    isLoading: isNonMemberLoading,
+    isFetchingNextPage: isNonMemberFetchingNextPage,
+    hasNextPage: nonMemberHasNextPage = false,
+    fetchNextPage: fetchNonMemberNextPage,
+    refetch: refetchNonMembers,
+  } = useInfiniteQuery({
+    queryKey: QUERY_KEYS.nonMemberDevices(nonMemberSortBy),
+    queryFn: ({ pageParam }) =>
+      adminUserApi.getNonMemberDevices({
+        sortBy: nonMemberSortBy,
+        cursor: pageParam,
+        limit: PAGE_SIZE,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    staleTime: 30 * 1000,
+    enabled: needsNonMemberData, // "전체" 또는 "비회원" 탭
+  });
+
+  // 통합 리스트 아이템 생성
+  const items: UnifiedListItem[] = useMemo(() => {
+    if (isNonMemberSelected) {
+      // 비회원만
+      return (
+        nonMemberData?.pages.flatMap((page) =>
+          NonMemberDeviceModel.fromDtos(page.devices).map(
+            (data): UnifiedListItem => ({ type: 'non_member', data }),
+          ),
+        ) ?? []
+      );
+    }
+
+    // 회원 리스트
+    const memberItems: UnifiedListItem[] =
+      memberData?.pages.flatMap((page) =>
+        UserManagementModel.fromDtos(page.users).map(
+          (data): UnifiedListItem => ({ type: 'member', data }),
+        ),
+      ) ?? [];
+
+    // "전체" 탭: 회원 + 비회원 합치기
+    if (isAllSelected) {
+      const nonMemberItems: UnifiedListItem[] =
+        nonMemberData?.pages.flatMap((page) =>
+          NonMemberDeviceModel.fromDtos(page.devices).map(
+            (data): UnifiedListItem => ({ type: 'non_member', data }),
+          ),
+        ) ?? [];
+
+      // 정렬 기준에 따라 정렬
+      return [...memberItems, ...nonMemberItems].sort((a, b) => {
+        if (sortBy === 'lastLoginAt') {
+          // 회원: lastLoginAt, 비회원: updatedAt 사용
+          const aDate =
+            a.type === 'member' ? a.data.lastLoginAt : a.data.updatedAt;
+          const bDate =
+            b.type === 'member' ? b.data.lastLoginAt : b.data.updatedAt;
+          // null 값은 맨 뒤로
+          if (!aDate && !bDate) return 0;
+          if (!aDate) return 1;
+          if (!bDate) return -1;
+          return new Date(bDate).getTime() - new Date(aDate).getTime();
+        }
+        if (sortBy === 'createdAt') {
+          return (
+            new Date(b.data.createdAt).getTime() -
+            new Date(a.data.createdAt).getTime()
+          );
+        }
+        // entryCount 기준 내림차순 정렬
+        return b.data.entryCount - a.data.entryCount;
+      });
+    }
+
+    // 특정 역할 필터 (일반/관리자/차단)
+    return memberItems;
+  }, [isNonMemberSelected, isAllSelected, memberData, nonMemberData, sortBy]);
+
+  // 로딩/페이지네이션 상태 통합
+  const isLoading = useMemo(() => {
+    if (isNonMemberSelected) return isNonMemberLoading;
+    if (isAllSelected) return isMemberLoading || isNonMemberLoading;
+    return isMemberLoading;
+  }, [isNonMemberSelected, isAllSelected, isMemberLoading, isNonMemberLoading]);
+
+  const isFetchingNextPage = useMemo(() => {
+    if (isNonMemberSelected) return isNonMemberFetchingNextPage;
+    if (isAllSelected) return isMemberFetchingNextPage || isNonMemberFetchingNextPage;
+    return isMemberFetchingNextPage;
+  }, [isNonMemberSelected, isAllSelected, isMemberFetchingNextPage, isNonMemberFetchingNextPage]);
+
+  const hasNextPage = useMemo(() => {
+    if (isNonMemberSelected) return nonMemberHasNextPage;
+    if (isAllSelected) return memberHasNextPage || nonMemberHasNextPage;
+    return memberHasNextPage;
+  }, [isNonMemberSelected, isAllSelected, memberHasNextPage, nonMemberHasNextPage]);
 
   // 역할 필터 변경
   const onSelectRole = useCallback((role: UserRoleFilter) => {
@@ -256,25 +385,49 @@ export function useUserManagement(): UseUserManagementReturn {
 
   // 다음 페이지 로드
   const fetchNextPage = useCallback(() => {
-    const canFetchMore = hasNextPage && !isFetchingNextPage;
-    if (canFetchMore) {
-      fetchNextPageQuery();
+    if (isFetchingNextPage) return;
+
+    if (isNonMemberSelected) {
+      if (nonMemberHasNextPage) fetchNonMemberNextPage();
+    } else if (isAllSelected) {
+      // "전체" 탭: 두 쿼리 모두 다음 페이지 로드
+      if (memberHasNextPage) fetchMemberNextPage();
+      if (nonMemberHasNextPage) fetchNonMemberNextPage();
+    } else {
+      if (memberHasNextPage) fetchMemberNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPageQuery]);
+  }, [
+    isFetchingNextPage,
+    isNonMemberSelected,
+    isAllSelected,
+    memberHasNextPage,
+    nonMemberHasNextPage,
+    fetchNonMemberNextPage,
+    fetchMemberNextPage,
+  ]);
 
   // 새로고침 (pull-to-refresh)
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([
+      const refreshPromises: Promise<unknown>[] = [
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.statistics }),
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.roleCounts }),
-        refetchUsers(),
-      ]);
+      ];
+
+      if (isNonMemberSelected) {
+        refreshPromises.push(refetchNonMembers());
+      } else if (isAllSelected) {
+        refreshPromises.push(refetchMembers(), refetchNonMembers());
+      } else {
+        refreshPromises.push(refetchMembers());
+      }
+
+      await Promise.all(refreshPromises);
     } finally {
       setIsRefreshing(false);
     }
-  }, [queryClient, refetchUsers]);
+  }, [queryClient, isNonMemberSelected, isAllSelected, refetchMembers, refetchNonMembers]);
 
   // 화면 포커스 시 데이터 새로고침
   useFocusEffect(
@@ -282,11 +435,12 @@ export function useUserManagement(): UseUserManagementReturn {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.statistics });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.roleCounts });
       queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      queryClient.invalidateQueries({ queryKey: ['adminNonMemberDevices'] });
     }, [queryClient]),
   );
 
   return {
-    users,
+    items,
     counts,
     statistics,
     selectedRole,
@@ -309,5 +463,6 @@ export function useUserManagement(): UseUserManagementReturn {
     fetchNextPage,
     refetch: handleRefresh,
     isRefreshing,
+    isNonMemberSelected,
   };
 }

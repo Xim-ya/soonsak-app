@@ -48,8 +48,12 @@ export interface UserDetailItem extends UserManagementItem {
 
 /** 유저 통계 (대시보드용) */
 export interface UserStatistics {
-  /** 총 가입자 수 */
+  /** 총 유저 수 (회원 + 비회원 디바이스) */
   totalUsers: number;
+  /** 회원 수 (profiles 테이블 기준) */
+  memberCount: number;
+  /** 비회원 디바이스 수 (devices 테이블에서 user_id가 없는 디바이스) */
+  nonMemberCount: number;
   /** 오늘 총 DAU (회원 + 비회원) */
   totalDau: number;
   /** 오늘 회원 DAU */
@@ -66,6 +70,7 @@ export interface UserRoleCounts {
   user: number;
   admin: number;
   banned: number;
+  nonMember: number;
 }
 
 /** 유저 목록 조회 파라미터 */
@@ -85,6 +90,30 @@ export interface UserListParams {
 /** 유저 목록 조회 결과 */
 export interface UserListResult {
   users: UserManagementItem[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+/** 비회원 디바이스 아이템 */
+export interface NonMemberDeviceItem {
+  id: string;
+  deviceId: string;
+  platform: 'ios' | 'android';
+  entryCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 비회원 디바이스 목록 조회 파라미터 */
+export interface NonMemberDeviceListParams {
+  sortBy: 'createdAt' | 'updatedAt' | 'entryCount';
+  cursor: string | null;
+  limit: number;
+}
+
+/** 비회원 디바이스 목록 조회 결과 */
+export interface NonMemberDeviceListResult {
+  devices: NonMemberDeviceItem[];
   hasMore: boolean;
   nextCursor: string | null;
 }
@@ -286,21 +315,75 @@ export const adminUserApi = {
   },
 
   /**
+   * 비회원 디바이스 목록 조회 (무한스크롤)
+   */
+  getNonMemberDevices: async (
+    params: NonMemberDeviceListParams,
+  ): Promise<NonMemberDeviceListResult> => {
+    const { sortBy, cursor } = params;
+    const limit = normalizeLimit(params.limit);
+
+    let query = supabaseClient
+      .from('devices')
+      .select('id, device_id, platform, entry_count, created_at, updated_at')
+      .is('user_id', null);
+
+    // 정렬 (보조 정렬로 id 추가하여 일관성 보장)
+    const sortColumn =
+      sortBy === 'createdAt' ? 'created_at' : sortBy === 'updatedAt' ? 'updated_at' : 'entry_count';
+    query = query
+      .order(sortColumn, { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false });
+
+    // 커서 기반 페이지네이션
+    if (cursor) {
+      query = query.lt(sortColumn, cursor);
+    }
+
+    query = query.limit(limit + 1);
+
+    const { data, error } = await query;
+
+    if (error) {
+      AdminLogger.error('비회원 디바이스 목록 조회 실패:', error);
+      throw new Error(`Failed to fetch non-member devices: ${error.message}`);
+    }
+
+    const hasMore = (data?.length ?? 0) > limit;
+    const devices = (data ?? []).slice(0, limit);
+
+    // nextCursor 계산
+    let nextCursor: string | null = null;
+    if (hasMore && devices.length > 0) {
+      const lastDevice = devices[devices.length - 1]!;
+      nextCursor =
+        sortBy === 'createdAt'
+          ? lastDevice.created_at
+          : sortBy === 'updatedAt'
+            ? lastDevice.updated_at
+            : String(lastDevice.entry_count);
+    }
+
+    return {
+      devices: devices.map((device) => ({
+        id: device.id,
+        deviceId: device.device_id,
+        platform: device.platform as 'ios' | 'android',
+        entryCount: device.entry_count ?? 0,
+        createdAt: device.created_at,
+        updatedAt: device.updated_at,
+      })),
+      hasMore,
+      nextCursor,
+    };
+  },
+
+  /**
    * 역할별 유저 카운트 조회
    */
   getUserRoleCounts: async (): Promise<UserRoleCounts> => {
-    // 전체 카운트
-    const { count: total, error: totalError } = await supabaseClient
-      .from(AUTH_DATABASE.TABLES.PROFILES)
-      .select('*', { count: 'exact', head: true });
-
-    if (totalError) {
-      AdminLogger.error('전체 유저 카운트 조회 실패:', totalError);
-      throw new Error(`Failed to count total users: ${totalError.message}`);
-    }
-
     // 각 역할별 카운트를 병렬로 조회
-    const [userResult, adminResult, bannedResult] = await Promise.all([
+    const [userResult, adminResult, bannedResult, nonMemberResult] = await Promise.all([
       supabaseClient
         .from(AUTH_DATABASE.TABLES.PROFILES)
         .select('*', { count: 'exact', head: true })
@@ -313,6 +396,11 @@ export const adminUserApi = {
         .from(AUTH_DATABASE.TABLES.PROFILES)
         .select('*', { count: 'exact', head: true })
         .eq('role', 'banned'),
+      // 비회원 카운트 (devices에서 user_id가 null인 디바이스)
+      supabaseClient
+        .from('devices')
+        .select('*', { count: 'exact', head: true })
+        .is('user_id', null),
     ]);
 
     // 개별 쿼리 에러 로깅 (치명적이지 않으므로 경고만)
@@ -325,17 +413,29 @@ export const adminUserApi = {
     if (bannedResult.error) {
       AdminLogger.warn('banned 역할 카운트 조회 실패:', bannedResult.error);
     }
+    if (nonMemberResult.error) {
+      AdminLogger.warn('비회원 카운트 조회 실패:', nonMemberResult.error);
+    }
+
+    const userCount = userResult.count ?? 0;
+    const adminCount = adminResult.count ?? 0;
+    const bannedCount = bannedResult.count ?? 0;
+    const nonMemberCount = nonMemberResult.count ?? 0;
 
     return {
-      total: total ?? 0,
-      user: userResult.count ?? 0,
-      admin: adminResult.count ?? 0,
-      banned: bannedResult.count ?? 0,
+      // 전체 = 회원 + 비회원 모두
+      total: userCount + adminCount + bannedCount + nonMemberCount,
+      user: userCount,
+      admin: adminCount,
+      banned: bannedCount,
+      nonMember: nonMemberCount,
     };
   },
 
   /**
    * 유저 통계 조회 (대시보드용)
+   * - 회원 수: profiles 테이블 기준
+   * - 비회원 수: devices 테이블에서 user_id가 없는 디바이스 기준
    */
   getUserStatistics: async (): Promise<UserStatistics> => {
     // 오늘 자정 (UTC 기준)
@@ -346,11 +446,22 @@ export const adminUserApi = {
     const todayIso = todayStart.toISOString();
 
     // 병렬로 모든 통계 조회
-    const [totalResult, memberDauResult, nonMemberDauResult, newUsersResult] = await Promise.all([
-      // 총 가입자 수
+    const [
+      memberCountResult,
+      nonMemberCountResult,
+      memberDauResult,
+      nonMemberDauResult,
+      newUsersResult,
+    ] = await Promise.all([
+      // 회원 수 (profiles 테이블)
       supabaseClient
         .from(AUTH_DATABASE.TABLES.PROFILES)
         .select('*', { count: 'exact', head: true }),
+      // 비회원 디바이스 수 (user_id가 없는 디바이스)
+      supabaseClient
+        .from('devices')
+        .select('*', { count: 'exact', head: true })
+        .is('user_id', null),
       // 회원 DAU (오늘 로그인한 회원)
       supabaseClient
         .from(AUTH_DATABASE.TABLES.PROFILES)
@@ -370,8 +481,11 @@ export const adminUserApi = {
     ]);
 
     // 에러 로깅 (치명적이지 않으므로 경고만)
-    if (totalResult.error) {
-      AdminLogger.warn('총 유저 수 조회 실패:', totalResult.error);
+    if (memberCountResult.error) {
+      AdminLogger.warn('회원 수 조회 실패:', memberCountResult.error);
+    }
+    if (nonMemberCountResult.error) {
+      AdminLogger.warn('비회원 수 조회 실패:', nonMemberCountResult.error);
     }
     if (memberDauResult.error) {
       AdminLogger.warn('회원 DAU 조회 실패:', memberDauResult.error);
@@ -383,11 +497,15 @@ export const adminUserApi = {
       AdminLogger.warn('신규 가입자 조회 실패:', newUsersResult.error);
     }
 
+    const memberCount = memberCountResult.count ?? 0;
+    const nonMemberCount = nonMemberCountResult.count ?? 0;
     const memberDau = memberDauResult.count ?? 0;
     const nonMemberDau = nonMemberDauResult.count ?? 0;
 
     return {
-      totalUsers: totalResult.count ?? 0,
+      totalUsers: memberCount + nonMemberCount,
+      memberCount,
+      nonMemberCount,
       totalDau: memberDau + nonMemberDau,
       memberDau,
       nonMemberDau,

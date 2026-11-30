@@ -64,6 +64,9 @@ export {
   type UserListResult,
   type PushTokenInfo,
   type UserContentItem,
+  type NonMemberDeviceItem,
+  type NonMemberDeviceListParams,
+  type NonMemberDeviceListResult,
 } from './api/adminUserApi';
 
 // API - Registration

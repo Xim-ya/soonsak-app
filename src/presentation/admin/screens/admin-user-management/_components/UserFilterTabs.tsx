@@ -38,6 +38,7 @@ export const UserFilterTabs = memo(function UserFilterTabs({
       { key: 'user', label: '일반', count: counts.user },
       { key: 'admin', label: '관리자', count: counts.admin },
       { key: 'banned', label: '차단', count: counts.banned },
+      { key: 'non_member', label: '비회원', count: counts.nonMember },
     ],
     [counts],
   );
