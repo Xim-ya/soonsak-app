@@ -51,7 +51,7 @@ export const ContentInfo = React.memo(() => {
     error: contentInfoError,
   } = useContentDetail(contentId, type);
 
-  const { primaryVideo, isLoading: isVideosLoading } = useContentVideos();
+  const { primaryVideo, isLoading: isVideosLoading, error: videosError } = useContentVideos();
 
   // 찜/평점 액션 관리 (훅으로 분리)
   const {
@@ -142,7 +142,10 @@ export const ContentInfo = React.memo(() => {
         {isVideosLoading ? (
           <SkeletonView width={250} height={20} borderRadius={4} />
         ) : (
-          <ContentTitle>{primaryVideo?.title || '비디오를 불러오는 중...'}</ContentTitle>
+          <ContentTitle>
+            {primaryVideo?.title ??
+              (videosError ? '영상을 불러오지 못했어요' : '현재 볼 수 있는 요약 영상이 없어요')}
+          </ContentTitle>
         )}
         <Gap size={8} />
 

@@ -1,6 +1,7 @@
 export const CONTENT_DATABASE = {
   TABLES: {
     CONTENTS: 'contents',
+    CATALOG_CONTENTS: 'catalog_contents',
     VIDEOS: 'videos',
     CONTENT_COLLECTIONS: 'content_collections',
   },

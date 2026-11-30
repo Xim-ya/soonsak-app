@@ -23,7 +23,7 @@ export const contentExploreApi = {
   ): Promise<ContentDto[]> => {
     // 전체 콘텐츠 수 조회
     const { count, error: countError } = await supabaseClient
-      .from(CONTENT_DATABASE.TABLES.CONTENTS)
+      .from(CONTENT_DATABASE.TABLES.CATALOG_CONTENTS)
       .select('*', { count: 'exact', head: true });
 
     if (countError) {
@@ -43,7 +43,7 @@ export const contentExploreApi = {
 
     // 제외 ID를 필터링하고 랜덤 offset으로 조회
     let query = supabaseClient
-      .from(CONTENT_DATABASE.TABLES.CONTENTS)
+      .from(CONTENT_DATABASE.TABLES.CATALOG_CONTENTS)
       .select('*')
       .range(randomOffset, randomOffset + limit - 1);
 
@@ -107,7 +107,7 @@ export const contentExploreApi = {
     // 전체 카운트 조회 (공통 필터 헬퍼 사용)
     const countQuery = applyContentFilters(
       supabaseClient
-        .from(CONTENT_DATABASE.TABLES.CONTENTS)
+        .from(CONTENT_DATABASE.TABLES.CATALOG_CONTENTS)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         .select('*', { count: 'exact', head: true }) as any,
       filter,
@@ -132,7 +132,7 @@ export const contentExploreApi = {
     // 동일한 필터로 데이터 조회 (공통 필터 헬퍼 사용)
     const query = applyContentFilters(
       supabaseClient
-        .from(CONTENT_DATABASE.TABLES.CONTENTS)
+        .from(CONTENT_DATABASE.TABLES.CATALOG_CONTENTS)
         .select('*')
         .range(randomOffset, randomOffset + limit - 1),
       filter,
@@ -302,7 +302,7 @@ export const contentExploreApi = {
 
     // 카운트 쿼리
     let countQuery = supabaseClient
-      .from(CONTENT_DATABASE.TABLES.CONTENTS)
+      .from(CONTENT_DATABASE.TABLES.CATALOG_CONTENTS)
       .select('*', { count: 'exact', head: true });
 
     countQuery = applyContentFilters(countQuery, filter, excludeContentIds, channelContentIds);
@@ -325,7 +325,7 @@ export const contentExploreApi = {
 
     // 데이터 조회 쿼리
     let query = supabaseClient
-      .from(CONTENT_DATABASE.TABLES.CONTENTS)
+      .from(CONTENT_DATABASE.TABLES.CATALOG_CONTENTS)
       .select('*')
       .order(sortConfig.column, { ascending: sortConfig.ascending })
       .range(offset, offset + pageSize - 1);

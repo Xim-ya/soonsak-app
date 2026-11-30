@@ -62,8 +62,8 @@ export const contentCollectionApi = {
     const tvIds = contentIds.filter((item) => item.type === 'tv').map((item) => item.id);
 
     const [movies, tvShows] = await Promise.all([
-      contentQueryApi.getContentsByTypeAndIds(movieIds, 'movie'),
-      contentQueryApi.getContentsByTypeAndIds(tvIds, 'tv'),
+      contentQueryApi.getContentsByTypeAndIds(movieIds, 'movie', true),
+      contentQueryApi.getContentsByTypeAndIds(tvIds, 'tv', true),
     ]);
 
     return [...movies, ...tvShows];

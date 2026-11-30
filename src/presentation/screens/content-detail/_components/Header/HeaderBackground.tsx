@@ -256,17 +256,19 @@ export const HeaderBackground = React.memo(({ scrollY }: HeaderBackgroundProps) 
       </Animated.View>
 
       {/* 재생 버튼 */}
-      <PlayButtonContainer>
-        <PlayButton
-          onPress={handlePlayPress}
-          underlayColor="rgba(255, 255, 255, 0.02)"
-          delayPressIn={100}
-        >
-          <PlayButtonSvg width={120} height={120} />
-        </PlayButton>
-        {/* 이어서 보기 텍스트 */}
-        {hasValidProgress && <ResumeText>이어서 보기</ResumeText>}
-      </PlayButtonContainer>
+      {primaryVideo && (
+        <PlayButtonContainer>
+          <PlayButton
+            onPress={handlePlayPress}
+            underlayColor="rgba(255, 255, 255, 0.02)"
+            delayPressIn={100}
+          >
+            <PlayButtonSvg width={120} height={120} />
+          </PlayButton>
+          {/* 이어서 보기 텍스트 */}
+          {hasValidProgress && <ResumeText>이어서 보기</ResumeText>}
+        </PlayButtonContainer>
+      )}
 
       {/* 런타임 칩 - 좌측 하단 (시청 기록 없을 때만) */}
       {showRuntimeChip && (
@@ -276,7 +278,7 @@ export const HeaderBackground = React.memo(({ scrollY }: HeaderBackgroundProps) 
       )}
 
       {/* 시청 진행률 - 하단 전체 */}
-      {hasValidProgress && effectiveWatchProgress && (
+      {primaryVideo && hasValidProgress && effectiveWatchProgress && (
         <ProgressContainer>
           <DarkChip
             content={formatter.formatRuntime(effectiveWatchProgress.progressSeconds ?? 0)}

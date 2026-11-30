@@ -82,7 +82,7 @@ export function ContentDetailProvider({
   initialData,
 }: ContentDetailProviderProps) {
   const [videos, setVideos] = useState<VideoDto[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [currentVideoId, setCurrentVideoId] = useState<string | undefined>(videoId);
   const [switchedThumbnailUrl, setSwitchedThumbnailUrl] = useState<string | null>(null);

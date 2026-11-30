@@ -20,10 +20,10 @@ export const contentQueryApi = {
     // 카운트와 데이터를 병렬로 조회 (성능 최적화)
     const [countResult, dataResult] = await Promise.all([
       supabaseClient
-        .from(CONTENT_DATABASE.TABLES.CONTENTS)
+        .from(CONTENT_DATABASE.TABLES.CATALOG_CONTENTS)
         .select('*', { count: 'exact', head: true }),
       supabaseClient
-        .from(CONTENT_DATABASE.TABLES.CONTENTS)
+        .from(CONTENT_DATABASE.TABLES.CATALOG_CONTENTS)
         .select('*')
         .order(CONTENT_DATABASE.COLUMNS.UPLOADED_AT, { ascending: false })
         .range(offset, offset + pageSize - 1),
@@ -127,7 +127,7 @@ export const contentQueryApi = {
    */
   getTotalContentCount: async (): Promise<number> => {
     const { count, error } = await supabaseClient
-      .from(CONTENT_DATABASE.TABLES.CONTENTS)
+      .from(CONTENT_DATABASE.TABLES.CATALOG_CONTENTS)
       .select('*', { count: 'exact', head: true });
 
     if (error) {
@@ -146,11 +146,12 @@ export const contentQueryApi = {
   getContentsByTypeAndIds: async (
     ids: number[],
     contentType: ContentType,
+    catalogOnly = false,
   ): Promise<ContentDto[]> => {
     if (ids.length === 0) return [];
 
     const { data, error } = await supabaseClient
-      .from(CONTENT_DATABASE.TABLES.CONTENTS)
+      .from(catalogOnly ? CONTENT_DATABASE.TABLES.CATALOG_CONTENTS : CONTENT_DATABASE.TABLES.CONTENTS)
       .select('*')
       .in('id', ids)
       .eq('content_type', contentType);

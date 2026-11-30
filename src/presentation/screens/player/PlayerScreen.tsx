@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import styled from '@emotion/native';
 import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { contentApi } from '@/features/content/api';
 import { ActivityIndicator, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { YoutubeView, useYouTubePlayer, useYouTubeEvent } from 'react-native-youtube-bridge';
@@ -32,6 +34,53 @@ type PlayerScreenRouteProp = RouteProp<RootStackParamList, typeof routePages.pla
  * 임베드 제한(에러 150/152/153) 발생 시 YouTube 모바일 사이트로 fallback합니다.
  */
 export const PlayerScreen = () => {
+  const { params } = useRoute<PlayerScreenRouteProp>();
+  return (
+    <CatalogPlayer
+      key={JSON.stringify([params.contentType, params.contentId, params.videoId])}
+      {...params}
+    />
+  );
+};
+
+function CatalogPlayer({
+  videoId,
+  contentId,
+  contentType,
+  title,
+}: PlayerScreenRouteProp['params']) {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const [available, setAvailable] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const openDetail = () => {
+      if (active)
+        navigation.replace(routePages.contentDetail, { id: contentId, type: contentType, title });
+    };
+
+    contentApi
+      .getVideosByContent(contentId, contentType)
+      .then((videos) => {
+        if (!active) return;
+        if (videos.some((video) => video.id === videoId)) setAvailable(true);
+        else openDetail();
+      })
+      .catch(openDetail);
+    return () => {
+      active = false;
+    };
+  }, [contentId, contentType, navigation, title, videoId]);
+
+  if (available) return <AvailablePlayer />;
+  return (
+    <BasePage>
+      <ActivityIndicator color={colors.white} />
+    </BasePage>
+  );
+}
+
+const AvailablePlayer = () => {
   const route = useRoute<PlayerScreenRouteProp>();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
