@@ -8,7 +8,8 @@ import { ContentType } from '@/core/types/content/contentType.enum';
  */
 export interface TrendingContentModel extends BaseContentModel {
   readonly rank: number;
-  readonly source: 'tmdb' | 'engagement';
+  readonly source: 'tmdb' | 'engagement' | 'weekly';
+  readonly rankedVideoId?: string;
   /** 타이틀 로고 이미지 경로 */
   readonly titleLogo?: string;
   /** 타이틀 로고 언어 */
@@ -85,7 +86,8 @@ export namespace TrendingContentModel {
       type: safeContentType(content.contentType),
       posterPath: content.posterPath ?? '',
       backdropPath: content.backdropPath ?? '',
-      source: 'engagement' as const,
+      ...(content.rankedVideoId && { rankedVideoId: content.rankedVideoId }),
+      source: 'weekly' as const,
     };
 
     // titleLogo/titleLogoLang은 값이 있을 때만 추가 (exactOptionalPropertyTypes 대응)

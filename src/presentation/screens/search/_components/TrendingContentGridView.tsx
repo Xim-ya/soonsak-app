@@ -93,9 +93,10 @@ const TrendingGridItem = React.memo(({ item }: { item: TrendingContentModel }) =
       id: item.id,
       title: item.title,
       type: item.type,
+      ...(item.rankedVideoId && { videoId: item.rankedVideoId }),
       source: ContentSource.SEARCH_TRENDING,
     });
-  }, [navigation, item.id, item.title, item.type, item.rank]);
+  }, [navigation, item.id, item.title, item.type, item.rank, item.rankedVideoId]);
 
   // formatter.prefixTmdbImgUrl은 단순 문자열 변환이므로 useMemo 오버헤드 불필요
   // backdropPath 우선, posterPath fallback, 둘 다 없으면 빈 문자열 (LoadableImageView가 에러 UI 표시)

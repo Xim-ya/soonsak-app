@@ -13,6 +13,7 @@ export const rpcThrottleMap = new Map<string, number>();
 /** 트렌딩 RPC 결과 행 타입 (out_ 접두사 컬럼명) */
 export type RpcTrendingRow = {
   out_id: number;
+  out_video_id?: string;
   out_content_type: string;
   out_title: string;
   out_poster_path: string | null;
@@ -44,6 +45,7 @@ export function mapTrendingRowsToContentDtos(rows: RpcTrendingRow[]): ContentDto
 
       return {
         id: row.out_id,
+        ...(row.out_video_id && { rankedVideoId: row.out_video_id }),
         contentType: row.out_content_type as ContentType,
         title: row.out_title,
         ...(row.out_poster_path && { posterPath: row.out_poster_path }),

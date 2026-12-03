@@ -6,6 +6,12 @@ import { CONTENT_DATABASE } from '@/core/config';
 import { mapTrendingRowsToContentDtos } from './contentApiUtils';
 
 export const contentTrendingApi = {
+  getWeeklyRanking: async (surface: 'home' | 'search'): Promise<ContentDto[]> => {
+    const { data, error } = await supabaseClient.rpc('get_weekly_ranking', { p_surface: surface });
+    if (error) throw new Error(error.message);
+    return mapTrendingRowsToContentDtos(data ?? []);
+  },
+
   /**
    * 이번주 뜨는 콘텐츠 조회 (복합 점수 기반)
    * 가중치: 시청완료(100) > 찜(80) > TMDB평점(60) > 앱내평점(60) > YT조회수(35) > YT좋아요비율(30) > TMDB인기도(10)

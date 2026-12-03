@@ -58,7 +58,7 @@ function TopTenContentListView() {
 
   return (
     <HorizontalCardSlider
-      title="이번주 인기작 TOP 10"
+      title="이번 주 결말까지 볼 만한 작품"
       data={topTenContents}
       isLoading={isLoading}
       isError={isError}

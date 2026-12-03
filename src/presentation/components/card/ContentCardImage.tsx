@@ -20,6 +20,7 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
  * 카드 이미지에 표시할 수 있는 콘텐츠 아이템 인터페이스
  */
 export interface CardContentItem extends Omit<BaseContentModel, 'backdropPath'> {
+  readonly rankedVideoId?: string;
   readonly backdropPath: string | undefined;
 }
 
@@ -47,13 +48,23 @@ const ContentCardImage = React.memo(
         id: item.id,
         title: item.title,
         type: item.type,
+        ...(item.rankedVideoId && { videoId: item.rankedVideoId }),
         initialData: {
           ...(item.backdropPath && { backdropPath: item.backdropPath }),
           posterPath: item.posterPath,
         },
         ...(source && { source }),
       });
-    }, [navigation, item.id, item.title, item.type, item.backdropPath, item.posterPath, source]);
+    }, [
+      navigation,
+      item.id,
+      item.title,
+      item.type,
+      item.backdropPath,
+      item.posterPath,
+      item.rankedVideoId,
+      source,
+    ]);
 
     const imageUrl = useMemo(
       () =>

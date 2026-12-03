@@ -8,7 +8,8 @@ import { BaseContentModel } from '@/core/types/content/baseContentModel';
 export interface TopTenContentModel extends BaseContentModel {
   readonly rank: number;
   readonly backdropPath: string | undefined;
-  readonly source: 'tmdb' | 'engagement';
+  readonly source: 'tmdb' | 'engagement' | 'weekly';
+  readonly rankedVideoId?: string;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -43,7 +44,8 @@ export namespace TopTenContentModel {
       type: content.contentType,
       posterPath: content.posterPath ?? '',
       backdropPath: content.backdropPath,
-      source: 'engagement',
+      ...(content.rankedVideoId && { rankedVideoId: content.rankedVideoId }),
+      source: 'weekly',
     };
   }
 }

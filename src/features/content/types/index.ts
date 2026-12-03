@@ -53,6 +53,7 @@ interface PersonDto {
  * 'contents' 테이블 컬럼과 1대1 대응이 되는 데이터 클래스
  */
 interface ContentDto {
+  readonly rankedVideoId?: string;
   readonly id: number;
   readonly contentType: ContentType;
   readonly title: string;

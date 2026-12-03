@@ -41,6 +41,7 @@ export const contentApi = {
   // Trending API
   getTrendingContents: contentTrendingApi.getTrendingContents,
   getSoonsakTopTen: contentTrendingApi.getSoonsakTopTen,
+  getWeeklyRanking: contentTrendingApi.getWeeklyRanking,
   getRecentTrendingContents: contentTrendingApi.getRecentTrendingContents,
   getRandomBannerContents: contentTrendingApi.getRandomBannerContents,
 
